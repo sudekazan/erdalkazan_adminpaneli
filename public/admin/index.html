@@ -49,6 +49,7 @@
     </div>
 
     <script src="/admin/js/modal.js"></script>
+    <script src="/admin/js/logout.js"></script>
     <script>
         // Check authentication status on page load
         document.addEventListener('DOMContentLoaded', async () => {
@@ -65,15 +66,6 @@
                 // Load projects
                 loadProjects();
                 
-                // Set up logout button
-                document.getElementById('logoutBtn').addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    await fetch('/admin/logout', {
-                        method: 'POST',
-                        credentials: 'same-origin'
-                    });
-                    window.location.href = '/admin/login.html';
-                });
                 
                 // Silme onay penceresi
                 let projectToDelete = null;

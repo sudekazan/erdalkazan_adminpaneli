@@ -77,6 +77,7 @@
     </div>
 
     <script src="/admin/js/modal.js"></script>
+    <script src="/admin/js/logout.js"></script>
     <script src="/admin/js/image-picker.js"></script>
     <script src="/admin/js/send-form.js"></script>
     <script>
@@ -92,15 +93,6 @@
                     return;
                 }
                 
-                // Set up logout button
-                document.getElementById('logoutBtn').addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    await fetch('/admin/logout', {
-                        method: 'POST',
-                        credentials: 'same-origin'
-                    });
-                    window.location.href = '/admin/login.html';
-                });
                 
                 // Set up form submission
                 const form = document.getElementById('projectForm');
@@ -165,6 +157,12 @@
                         });
 
                         const result = await sendForm('/api/projects', 'POST', formData, saveButton.progress);
+                        if (result.status === 401) {
+                            // Oturum bitmiş: giriş sayfasına git (sayfada kalınırsa düğme kullanılabilsin)
+                            saveButton.stop();
+                            window.location.href = '/admin/login.html';
+                            return;
+                        }
                         if (!result.ok) {
                             throw new Error(result.data.message || 'Proje kaydedilirken bir hata oluştu');
                         }

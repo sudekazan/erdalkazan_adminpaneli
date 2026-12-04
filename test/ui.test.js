@@ -560,3 +560,38 @@ test('homepage: a failed project load offers a retry', { skip }, async () => {
   await page.locator('.project-card h3').getByText('Sonradan gelen').waitFor({ timeout: 5000 });
   await page.context().close();
 });
+
+test('edit page: logging out with unsaved changes asks first and keeps the session if cancelled', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await openEditPage(page);
+  await page.click('#title');
+  await page.keyboard.type(' yeni');
+
+  await page.click('#logoutBtn'); // the test helper answers "cancel" to the question
+  await page.waitForTimeout(300);
+  assert.equal(page.dialogs.length, 1);
+  assert.match(page.url(), /edit\.html/);
+  const status = await page.evaluate(() => fetch('/admin/check-auth').then((r) => r.status));
+  assert.equal(status, 200);
+  await page.context().close();
+});
+
+test('edit page without an id hides the form', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await page.goto(`${srv.base}/admin/edit.html`);
+  await page.locator('#errorModal').waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+
+  assert.equal(await page.locator('#projectForm').isVisible(), false);
+  await page.context().close();
+});
+
+test('admin: logging out still leaves the page when the server cannot be reached', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await page.goto(`${srv.base}/admin/`);
+  await page.locator('#logoutBtn').waitFor();
+  await page.route(/\/admin\/logout$/, (route) => route.abort());
+  await page.click('#logoutBtn');
+  await page.waitForURL(/login\.html$/);
+  await page.context().close();
+});

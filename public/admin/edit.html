@@ -90,6 +90,7 @@
     </div>
 
     <script src="/admin/js/modal.js"></script>
+    <script src="/admin/js/logout.js"></script>
     <script src="/admin/js/image-picker.js"></script>
     <script src="/admin/js/send-form.js"></script>
     <script>
@@ -122,7 +123,7 @@
 
                 projectId = new URLSearchParams(window.location.search).get('id');
                 if (!projectId) {
-                    showError('Proje seçilmedi. Düzenlemek istediğiniz projeyi proje listesinden seçin.', { backLink: true });
+                    pageUnavailable('Proje seçilmedi. Düzenlemek istediğiniz projeyi proje listesinden seçin.');
                     return;
                 }
 
@@ -130,14 +131,21 @@
                 setupForm();
             } catch (error) {
                 console.error('Düzenleme sayfası yüklenemedi:', error);
-                showError(error.message || 'Sayfa yüklenirken bir hata oluştu. Lütfen sayfayı yenileyin.', { backLink: true });
+                pageUnavailable(error.message || 'Sayfa yüklenirken bir hata oluştu. Lütfen sayfayı yenileyin.');
             }
         });
+
+        // Proje yüklenemezse form gizlenir (yanlışlıkla gönderilemesin);
+        // yalnızca hata ve "Projelere dön" bağlantısı kalır.
+        function pageUnavailable(message) {
+            document.getElementById('projectForm').hidden = true;
+            showError(message, { backLink: true });
+        }
 
         // Load project data
         async function loadProject(id) {
             try {
-                const response = await fetch(`/api/projects/${id}`, {
+                const response = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
                     credentials: 'same-origin'
                 });
                 
@@ -207,6 +215,12 @@
                     });
 
                     const result = await sendForm(`/api/projects/${encodeURIComponent(projectId)}`, 'PUT', formData, saveButton.progress);
+                    if (result.status === 401) {
+                        // Oturum bitmiş: giriş sayfasına git (sayfada kalınırsa düğme kullanılabilsin)
+                        saveButton.stop();
+                        window.location.href = '/admin/login.html';
+                        return;
+                    }
                     if (!result.ok) {
                         throw new Error(result.data.message || 'Proje güncellenirken bir hata oluştu');
                     }
@@ -271,6 +285,10 @@
                         method: 'DELETE',
                         credentials: 'same-origin'
                     });
+                    if (response.status === 401) {
+                        window.location.href = '/admin/login.html';
+                        return;
+                    }
                     if (response.ok) {
                         existingImages = existingImages.filter(img => img._id !== imageId);
                     } else {
@@ -327,15 +345,6 @@
             imagePreviews.replaceChildren(grid);
         }
 
-        // Set up logout button
-        document.getElementById('logoutBtn').addEventListener('click', async (e) => {
-            e.preventDefault();
-            await fetch('/admin/logout', {
-                method: 'POST',
-                credentials: 'same-origin'
-            });
-            window.location.href = '/admin/login.html';
-        });
         
     </script>
 </body>
