@@ -427,3 +427,27 @@ test('edit page does not warn after a successful save', { skip }, async () => {
   assert.equal(getStored(p._id).title, 'Eski başlık yeni');
   await page.context().close();
 });
+
+test('login page: the button shows progress and the field is ready to type', { skip }, async () => {
+  const page = await newPage();
+  await page.route(/\/admin\/login$/, async (route) => {
+    await new Promise((r) => setTimeout(r, 500));
+    await route.continue();
+  });
+  await page.goto(`${srv.base}/admin/login.html`);
+
+  await page.waitForFunction(() => document.activeElement.id === 'password', null, { timeout: 2000 });
+  assert.equal(await page.locator('#password').getAttribute('autocomplete'), 'current-password');
+  assert.equal(await page.locator('#error').getAttribute('role'), 'alert');
+
+  await page.keyboard.type('yanlis-sifre');
+  await page.keyboard.press('Enter');
+  const button = page.locator('button[type="submit"]');
+  await page.waitForFunction(() => document.querySelector('button[type="submit"]').disabled, null, { timeout: 2000 });
+  assert.equal((await button.textContent()).trim(), 'Giriş yapılıyor...');
+
+  await page.locator('#error').getByText(/./).waitFor({ timeout: 5000 });
+  assert.equal(await button.isEnabled(), true);
+  assert.equal((await button.textContent()).trim(), 'Giriş Yap');
+  await page.context().close();
+});
