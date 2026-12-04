@@ -33,7 +33,13 @@ async function newPage({ loggedIn = false, viewport = { width: 1280, height: 800
   }
   const page = await context.newPage();
   page.dialogs = [];
-  page.on('dialog', (d) => { page.dialogs.push(d.message()); d.dismiss(); });
+  page.leaveWarnings = 0;
+  page.on('dialog', (d) => {
+    // "Sayfadan ayrıl" uyarısı sayılır ve kabul edilir, böylece gezinme sürer.
+    if (d.type() === 'beforeunload') { page.leaveWarnings += 1; d.accept(); return; }
+    page.dialogs.push(d.message());
+    d.dismiss();
+  });
   return page;
 }
 
@@ -346,5 +352,78 @@ test('admin list: a failed delete shows the server message and re-enables the bu
   assert.equal(await page.locator('#deleteModal').isVisible(), true);
   assert.equal(await page.locator('#confirmDelete').isEnabled(), true);
   assert.deepEqual(page.dialogs, []);
+  await page.context().close();
+});
+
+test('new project page shows upload progress while saving', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await page.route(/\/api\/projects$/, async (route) => {
+    await new Promise((r) => setTimeout(r, 500));
+    await route.continue();
+  });
+  await page.goto(`${srv.base}/admin/new.html`);
+  await page.fill('#title', 'İlerlemeli');
+  await page.setInputFiles('#imageUpload', [upload('a.jpg')]);
+  await page.click('button[type="submit"]');
+
+  await page.locator('progress#uploadProgress').waitFor({ state: 'visible', timeout: 2000 });
+  await page.waitForURL(/\/admin\/?$/, { timeout: 5000 });
+  await page.context().close();
+});
+
+test('new project page: a dropped connection re-enables saving and explains why', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await page.route(/\/api\/projects$/, (route) => route.abort());
+  await page.goto(`${srv.base}/admin/new.html`);
+  await page.fill('#title', 'Kopan bağlantı');
+  await page.click('button[type="submit"]');
+
+  await page.locator('#errorModal').waitFor({ state: 'visible', timeout: 5000 });
+  assert.match(await page.locator('#errorMessage').textContent(), /Bağlantı kesildi/);
+  assert.equal(await page.locator('button[type="submit"]').isEnabled(), true);
+  assert.equal(await page.locator('#uploadProgress').isVisible(), false);
+  await page.context().close();
+});
+
+async function openEditPage(page) {
+  const p = await seedProject({ title: 'Eski başlık' });
+  await page.goto(`${srv.base}/admin/edit.html?id=${p._id}`);
+  await page.waitForFunction(() => document.getElementById('title').value === 'Eski başlık');
+  return p;
+}
+
+test('edit page warns before leaving with unsaved changes', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await openEditPage(page);
+  await page.click('#title');
+  await page.keyboard.type(' yeni');
+
+  await page.click('a[href="/admin"]');
+  await page.waitForURL(/\/admin\/?$/, { timeout: 5000 });
+  assert.equal(page.leaveWarnings, 1);
+  await page.context().close();
+});
+
+test('edit page does not warn when nothing changed', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await openEditPage(page);
+  await page.click('#title');
+
+  await page.click('a[href="/admin"]');
+  await page.waitForURL(/\/admin\/?$/, { timeout: 5000 });
+  assert.equal(page.leaveWarnings, 0);
+  await page.context().close();
+});
+
+test('edit page does not warn after a successful save', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  const p = await openEditPage(page);
+  await page.click('#title');
+  await page.keyboard.type(' yeni');
+
+  await page.click('button[type="submit"]');
+  await page.waitForURL(/\/admin\/?$/, { timeout: 5000 });
+  assert.equal(page.leaveWarnings, 0);
+  assert.equal(getStored(p._id).title, 'Eski başlık yeni');
   await page.context().close();
 });

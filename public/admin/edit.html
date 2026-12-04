@@ -17,7 +17,7 @@
             <nav>
                 <ul>
                     <li><a href="/admin"><i class="fas fa-arrow-left"></i> Geri Dön</a></li>
-                    <li><a href="#" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</a></li>
+                    <li><button type="button" id="logoutBtn" class="nav-link"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</button></li>
                 </ul>
             </nav>
         </header>
@@ -54,10 +54,12 @@
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="window.location.href='/admin'">İptal</button>
-                    <button type="submit" class="btn btn-primary">
-                        <span id="submitBtnText">Değişiklikleri Kaydet</span>
-                        <span id="loadingSpinner" class="loading-spinner" style="display: none;">
-                            <i class="fas fa-spinner fa-spin"></i> Kaydediliyor...
+                    <button type="submit" class="btn btn-primary save-button">
+                        <span class="save-text">Değişiklikleri Kaydet</span>
+                        <span class="save-busy loading-spinner" hidden>
+                            <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Kaydediliyor...
+                            <progress id="uploadProgress" max="100" value="0" aria-label="Yükleme ilerlemesi" hidden></progress>
+                            <span class="save-percent" aria-live="polite"></span>
                         </span>
                     </button>
                 </div>
@@ -87,6 +89,7 @@
     </div>
 
     <script src="/admin/js/image-picker.js"></script>
+    <script src="/admin/js/send-form.js"></script>
     <script>
         // Global variables
         let projectId = null; 
@@ -94,7 +97,10 @@
         // Yeni seçilen (henüz yüklenmemiş) görseller
         const picker = ImagePicker.create({
             onError: (message) => window.showError(message),
-            onChange: () => updateImagePreviews()
+            onChange: () => {
+                UnsavedChanges.markDirty();
+                updateImagePreviews();
+            }
         });
         let imageToDelete = null; 
         
@@ -165,8 +171,8 @@
         function setupForm() {
             const form = document.getElementById('projectForm');
             const imageUpload = document.getElementById('imageUpload');
-            const submitBtnText = document.getElementById('submitBtnText');
-            const loadingSpinner = document.getElementById('loadingSpinner');
+            const saveButton = SaveButton(form.querySelector('button[type="submit"]'));
+            UnsavedChanges.track(form);
             
             // Handle file selection
             imageUpload.addEventListener('change', (e) => {
@@ -186,53 +192,35 @@
                     return;
                 }
                 
-                // Disable form and show loading state
-                const submitBtn = form.querySelector('button[type="submit"]');
-                submitBtn.disabled = true;
-                submitBtnText.style.display = 'none';
-                loadingSpinner.style.display = 'inline-block';
-                
+                saveButton.start();
+
                 try {
                     const formData = new FormData();
                     formData.append('title', title);
-                    
-                    // Alt başlık kaldırıldı
-                    
+
                     const description = document.getElementById('description').value.trim();
                     if (description) formData.append('description', description);
-                    
-                    // Teknolojiler kaldırıldı
-                    
-                    // Add new files to form data
+
                     picker.files.forEach(file => {
                         formData.append('images', file);
                     });
-                    
-                    // Update project
-                    const response = await fetch(`/api/projects/${projectId}`, {
-                        method: 'PUT',
-                        body: formData,
-                        credentials: 'same-origin'
-                    });
-                    
-                    if (response.ok) {
-                        window.location.href = '/admin';
-                    } else {
-                        const error = await response.json();
-                        throw new Error(error.message || 'Proje güncellenirken bir hata oluştu');
+
+                    const result = await sendForm(`/api/projects/${encodeURIComponent(projectId)}`, 'PUT', formData, saveButton.progress);
+                    if (!result.ok) {
+                        throw new Error(result.data.message || 'Proje güncellenirken bir hata oluştu');
                     }
+                    // Kaydedildi: yönlendirmede "kaydedilmemiş değişiklik" uyarısı çıkmasın
+                    UnsavedChanges.clear();
+                    window.location.href = '/admin';
+                    return;
                 } catch (error) {
                     console.error('Proje güncellenemedi:', error);
                     showError(error.message || 'Proje güncellenirken bir hata oluştu. Lütfen tekrar deneyin.');
-                } finally {
-                    // Re-enable form and hide loading state
-                    submitBtn.disabled = false;
-                    submitBtnText.style.display = 'inline-block';
-                    loadingSpinner.style.display = 'none';
                 }
+                saveButton.stop();
             });
         }
-        
+
         // Set up modals (Bu kısım görsel silme ve hata gösterme mantığını içerir ve değişmedi)
         function setupModals() {
             // Error modal
