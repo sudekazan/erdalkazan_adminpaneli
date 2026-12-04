@@ -24,8 +24,8 @@ beforeEach(reset);
 
 // A page whose external requests (CDN fonts, Cloudinary images) are answered
 // locally, so tests do not depend on the network.
-async function newPage({ loggedIn = false, viewport = { width: 1280, height: 800 } } = {}) {
-  const context = await browser.newContext({ viewport });
+async function newPage({ loggedIn = false, viewport = { width: 1280, height: 800 }, hasTouch = false } = {}) {
+  const context = await browser.newContext({ viewport, hasTouch });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 204, body: '' }));
   if (loggedIn) {
     const [name, value] = (await login(srv.base)).split('=');
@@ -258,5 +258,37 @@ test('edit page explains when the project does not exist', { skip }, async () =>
 
   await page.locator('#errorModal').waitFor({ state: 'visible', timeout: 5000 });
   assert.match(await page.locator('#errorMessage').textContent(), /bulunamadı/i);
+  await page.context().close();
+});
+
+test('edit page on a phone: the delete button of an existing image is visible', { skip }, async () => {
+  const p = await seedProject({
+    title: 'Telefonda',
+    images: [{ url: 'https://res.cloudinary.com/demo/image/upload/v1/erdalkazan-projects/aaa.jpg', filename: 'erdalkazan-projects/aaa' }],
+  });
+  const page = await newPage({ loggedIn: true, viewport: { width: 375, height: 800 }, hasTouch: true });
+  await page.goto(`${srv.base}/admin/edit.html?id=${p._id}`);
+  const button = page.locator('.remove-image').first();
+  await button.waitFor();
+
+  assert.equal(await button.evaluate((el) => getComputedStyle(el).opacity), '1');
+  const box = await button.boundingBox();
+  assert.ok(box.width >= 40 && box.height >= 40, `touch target ${box.width}x${box.height}`);
+  await page.context().close();
+});
+
+test('edit page: the delete button of an image appears when reached with the keyboard', { skip }, async () => {
+  const p = await seedProject({
+    title: 'Klavye',
+    images: [{ url: 'https://res.cloudinary.com/demo/image/upload/v1/erdalkazan-projects/aaa.jpg', filename: 'erdalkazan-projects/aaa' }],
+  });
+  const page = await newPage({ loggedIn: true });
+  await page.goto(`${srv.base}/admin/edit.html?id=${p._id}`);
+  const button = page.locator('.remove-image').first();
+  await button.waitFor();
+  await button.focus();
+  await page.waitForTimeout(400); // let the fade-in transition finish
+
+  assert.equal(await button.evaluate((el) => getComputedStyle(el).opacity), '1');
   await page.context().close();
 });

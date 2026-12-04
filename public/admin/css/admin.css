@@ -387,8 +387,8 @@ a:hover {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
   background-color: rgba(231, 76, 60, 0.9);
   color: white;
   border: none;
@@ -397,12 +397,21 @@ a:hover {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0;
+  opacity: 1;
   transition: var(--transition);
 }
 
-.image-preview:hover .remove-image {
-  opacity: 1;
+/* Fareli cihazlarda buton yalnızca görselin üzerine gelince ya da klavyeyle
+   odaklanınca görünür; dokunmatik ekranlarda hep görünür. */
+@media (hover: hover) and (pointer: fine) {
+  .remove-image {
+    opacity: 0;
+  }
+
+  .image-preview:hover .remove-image,
+  .image-preview:focus-within .remove-image {
+    opacity: 1;
+  }
 }
 
 .no-images {
