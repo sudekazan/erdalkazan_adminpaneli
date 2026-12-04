@@ -292,3 +292,59 @@ test('edit page: the delete button of an image appears when reached with the key
   assert.equal(await button.evaluate((el) => getComputedStyle(el).opacity), '1');
   await page.context().close();
 });
+
+async function openDeleteDialog(page) {
+  await page.goto(`${srv.base}/admin/`);
+  await page.locator('.project-card .btn-delete').first().click();
+  await page.locator('#deleteModal').waitFor({ state: 'visible' });
+}
+
+test('admin list: clicking delete twice sends one request', { skip }, async () => {
+  await seedProject({ title: 'Silinecek' });
+  const page = await newPage({ loggedIn: true });
+  let deletes = 0;
+  page.on('request', (r) => { if (r.method() === 'DELETE' && /\/api\/projects\/[^/]+$/.test(r.url())) deletes += 1; });
+  await openDeleteDialog(page);
+
+  await page.locator('#confirmDelete').dblclick();
+  await page.locator('#deleteModal').waitFor({ state: 'hidden', timeout: 5000 });
+  await page.waitForTimeout(200);
+
+  assert.equal(deletes, 1);
+  assert.deepEqual(page.dialogs, []);
+  await page.context().close();
+});
+
+test('admin list: the delete dialog closes with Escape and has a dialog role', { skip }, async () => {
+  await seedProject({ title: 'Kalacak' });
+  const page = await newPage({ loggedIn: true });
+  await openDeleteDialog(page);
+
+  const content = page.locator('#deleteModal .modal-content');
+  assert.equal(await content.getAttribute('role'), 'dialog');
+  assert.equal(await content.getAttribute('aria-modal'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'cancelDelete');
+
+  await page.keyboard.press('Escape');
+  await page.locator('#deleteModal').waitFor({ state: 'hidden', timeout: 2000 });
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains('btn-delete')), true,
+    'focus returns to the delete button that opened the dialog');
+  await page.context().close();
+});
+
+test('admin list: a failed delete shows the server message and re-enables the button', { skip }, async () => {
+  await seedProject({ title: 'Silinemeyen' });
+  const page = await newPage({ loggedIn: true });
+  await page.route(/\/api\/projects\/[^/]+$/, (route) => (route.request().method() === 'DELETE'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Proje silinemedi"}' })
+    : route.continue()));
+  await openDeleteDialog(page);
+
+  await page.locator('#confirmDelete').click();
+  await page.locator('#deleteError').getByText('Proje silinemedi').waitFor({ timeout: 5000 });
+
+  assert.equal(await page.locator('#deleteModal').isVisible(), true);
+  assert.equal(await page.locator('#confirmDelete').isEnabled(), true);
+  assert.deepEqual(page.dialogs, []);
+  await page.context().close();
+});
