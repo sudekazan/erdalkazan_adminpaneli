@@ -96,3 +96,18 @@ test('health check reports whether the database is reachable', async (t) => {
   t.after(() => { delete mongoose.connection.readyState; });
   assert.equal((await get('/healthz')).status, 200, 'connected');
 });
+
+test('production responses ask browsers to stay on HTTPS', async () => {
+  const saved = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    for (const path of ['/', '/admin/login.html', '/api/projects']) {
+      const res = await get(path);
+      assert.equal(res.headers.get('strict-transport-security'), 'max-age=15552000', path);
+    }
+    process.env.NODE_ENV = 'development';
+    assert.equal((await get('/')).headers.get('strict-transport-security'), null);
+  } finally {
+    if (saved === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = saved;
+  }
+});
