@@ -253,6 +253,49 @@ body {
     right: 10px;
 }
 
+.slider-container:focus-visible {
+    outline: 3px solid #007bff;
+    outline-offset: -3px;
+}
+
+.slider-counter {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    z-index: 10;
+}
+
+.projects-error {
+    text-align: center;
+    padding: 20px;
+}
+
+.projects-error p {
+    color: #c0392b;
+    margin-bottom: 12px;
+}
+
+.retry-button {
+    background: #007bff;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 10px 20px;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.retry-button:hover {
+    background: #0056b3;
+}
+
 .project-info {
     flex: 1;
     padding: 40px;
@@ -488,3 +531,16 @@ html {
         display: none;
     }
 } 
+/* Hareketi azaltmayı tercih eden ziyaretçiler için kaydırma ve geçiş animasyonları kapalı */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

@@ -122,13 +122,22 @@
                     // asla HTML olarak yorumlanmaz.
                     projectsContainer.replaceChildren(...projects.map(renderProject));
     
-                    // Yeni oluşturulan HTML elementleri için slider mantığını başlat
-                    initSliders();
-    
                 } catch (e) {
                     console.error('Projeler yüklenirken bir hata oluştu:', e);
-                    projectsContainer.innerHTML = '<p style="color: red; text-align: center;">Projeler yüklenemedi.</p>';
+                    renderLoadError(projectsContainer);
                 }
+            }
+
+            // Projeler yüklenemezse sayfayı yenilemeden tekrar denenebilsin
+            function renderLoadError(container) {
+                const box = el('div', 'projects-error');
+                const message = el('p', null, 'Projeler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.');
+                message.setAttribute('role', 'alert');
+                const retry = el('button', 'retry-button', 'Tekrar dene');
+                retry.type = 'button';
+                retry.addEventListener('click', fetchAndDisplayProjects);
+                box.append(message, retry);
+                container.replaceChildren(box);
             }
             
             // Cloudinary görsellerini ekrana uygun boyutta ve modern formatta
@@ -154,28 +163,7 @@
                 const card = el('div', 'project-card');
 
                 if (images.length > 0) {
-                    const container = el('div', 'slider-container');
-                    container.id = `slider-container-${index}`;
-                    images.forEach((img, i) => {
-                        const image = el('img', 'slider-image');
-                        image.src = optimizedImageUrl(img.url);
-                        image.alt = `${title} görseli ${i + 1}`;
-                        image.loading = i === 0 ? 'eager' : 'lazy';
-                        container.appendChild(image);
-                    });
-
-                    const slider = el('div', 'project-slider');
-                    slider.appendChild(container);
-                    if (images.length > 1) {
-                        for (const [dir, label, name] of [['prev', '❮', 'Önceki görsel'], ['next', '❯', 'Sonraki görsel']]) {
-                            const button = el('button', `slider-button ${dir}`, label);
-                            button.type = 'button';
-                            button.dataset.target = String(index);
-                            button.setAttribute('aria-label', name);
-                            slider.appendChild(button);
-                        }
-                    }
-                    card.appendChild(slider);
+                    card.appendChild(renderSlider(images, title));
                 }
 
                 const description = el('p', 'project-description');
@@ -191,47 +179,76 @@
                 return card;
             }
 
-            // Fonksiyon 2: Slider mantığını kuran fonksiyon (Artık ana fonksiyon tarafından çağrılıyor)
-            function initSliders() {
-                // DİKKAT: Dinamik olarak yüklenen sliderları tekrar seçiyoruz.
-                const sliders = document.querySelectorAll('.slider-container');
-                
-                sliders.forEach(slider => {
-                    const images = slider.querySelectorAll('.slider-image');
-                    let currentIndex = 0;
-                    
-                    // slider-container ID'sinden benzersiz index'i al
-                    const targetIndex = slider.id.split('-').pop();
-    
-                    // data-target attribute'ü ile doğru butonları seç
-                    const prevButton = document.querySelector(`.slider-button.prev[data-target="${targetIndex}"]`);
-                    const nextButton = document.querySelector(`.slider-button.next[data-target="${targetIndex}"]`);
-                    
-                    if (images.length > 0) {
-                        images[0].classList.add('active');
-                    }
-    
-                    function showImage(index) {
-                        images.forEach(img => img.classList.remove('active'));
-                        if (images[index]) {
-                            images[index].classList.add('active');
-                        }
-                    }
-    
-                    if (prevButton && nextButton && images.length > 0) {
-                        prevButton.addEventListener('click', () => {
-                            currentIndex = (currentIndex - 1 + images.length) % images.length;
-                            showImage(currentIndex);
-                        });
-    
-                        nextButton.addEventListener('click', () => {
-                            currentIndex = (currentIndex + 1) % images.length;
-                            showImage(currentIndex);
-                        });
+            // Görsel slider'ı: oklar, sayaç, klavye (← →) ve parmakla kaydırma.
+            // Tek görselde yalnızca görsel gösterilir.
+            function renderSlider(images, title) {
+                const container = el('div', 'slider-container');
+                const imageEls = images.map((img, i) => {
+                    const image = el('img', 'slider-image');
+                    image.src = optimizedImageUrl(img.url);
+                    image.alt = `${title} görseli ${i + 1}`;
+                    image.loading = i === 0 ? 'eager' : 'lazy';
+                    container.appendChild(image);
+                    return image;
+                });
+                imageEls[0].classList.add('active');
+
+                const slider = el('div', 'project-slider');
+                slider.appendChild(container);
+                if (images.length < 2) return slider;
+
+                container.tabIndex = 0;
+                container.setAttribute('role', 'region');
+                container.setAttribute('aria-roledescription', 'slider');
+                container.setAttribute('aria-label', `${title} görselleri`);
+
+                const counter = el('div', 'slider-counter');
+                counter.setAttribute('aria-live', 'polite');
+                slider.appendChild(counter);
+
+                let current = 0;
+                function show(index) {
+                    current = (index + imageEls.length) % imageEls.length;
+                    imageEls.forEach((img, i) => img.classList.toggle('active', i === current));
+                    counter.textContent = `${current + 1} / ${imageEls.length}`;
+                }
+
+                for (const [dir, label, name, step] of [['prev', '❮', 'Önceki görsel', -1], ['next', '❯', 'Sonraki görsel', 1]]) {
+                    const button = el('button', `slider-button ${dir}`, label);
+                    button.type = 'button';
+                    button.setAttribute('aria-label', name);
+                    button.addEventListener('click', () => show(current + step));
+                    slider.appendChild(button);
+                }
+
+                container.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowRight') { show(current + 1); e.preventDefault(); }
+                    if (e.key === 'ArrowLeft') { show(current - 1); e.preventDefault(); }
+                });
+
+                // Yatayda en az 40 px kaydırma bir sonraki/önceki görsele geçer;
+                // daha çok dikey hareket sayfa kaydırması sayılır.
+                const SWIPE_MIN = 40;
+                let start = null;
+                container.addEventListener('touchstart', (e) => {
+                    const t = e.changedTouches[0];
+                    start = { x: t.clientX, y: t.clientY };
+                }, { passive: true });
+                container.addEventListener('touchend', (e) => {
+                    if (!start) return;
+                    const t = e.changedTouches[0];
+                    const dx = t.clientX - start.x;
+                    const dy = t.clientY - start.y;
+                    start = null;
+                    if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy)) {
+                        show(current + (dx < 0 ? 1 : -1));
                     }
                 });
+
+                show(0);
+                return slider;
             }
-            
+
             // ANA İŞLEMİ BAŞLAT
             fetchAndDisplayProjects();
 
@@ -262,9 +279,10 @@
             });
     
             backToTopButton.addEventListener('click', () => {
+                const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 window.scrollTo({
                     top: 0,
-                    behavior: 'smooth'
+                    behavior: reduceMotion ? 'auto' : 'smooth'
                 });
             });
     

@@ -32,6 +32,7 @@ async function newPage({ loggedIn = false, viewport = { width: 1280, height: 800
     await context.addCookies([{ name, value, url: srv.base }]);
   }
   const page = await context.newPage();
+  page.setDefaultTimeout(5000); // fail fast instead of hitting the file timeout
   page.dialogs = [];
   page.leaveWarnings = 0;
   page.on('dialog', (d) => {
@@ -486,5 +487,76 @@ test('edit page without an id explains the problem instead of an alert', { skip 
   assert.deepEqual(page.dialogs, []);
   assert.match(await page.locator('#errorMessage').textContent(), /Proje seçilmedi/);
   assert.equal(await page.locator('#errorModal a[href="/admin"]').textContent(), 'Projelere dön');
+  await page.context().close();
+});
+
+const threeImages = ['a', 'b', 'c'].map((n) => ({ url: `https://x/${n}.jpg`, filename: n }));
+const activeImage = (page) => page.$eval('.slider-image.active', (img) => img.getAttribute('src'));
+
+test('homepage slider shows a counter and moves with arrow keys', { skip }, async () => {
+  await seedProject({ title: 'Üç görsel', images: threeImages });
+  const page = await newPage();
+  await page.goto(`${srv.base}/`);
+  const counter = page.locator('.slider-counter');
+  await counter.waitFor();
+  assert.equal(await counter.textContent(), '1 / 3');
+
+  const slider = page.locator('.slider-container');
+  assert.equal(await slider.getAttribute('aria-label'), 'Üç görsel görselleri');
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await counter.textContent(), '2 / 3');
+  assert.equal(await activeImage(page), 'https://x/b.jpg');
+
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await counter.textContent(), '3 / 3');
+  await page.context().close();
+});
+
+test('homepage slider moves with a swipe on a phone', { skip }, async () => {
+  await seedProject({ title: 'Kaydırmalı', images: threeImages });
+  const page = await newPage({ viewport: { width: 375, height: 740 }, hasTouch: true });
+  await page.goto(`${srv.base}/`);
+  await page.locator('.slider-counter').waitFor();
+
+  const swipe = (fromX, toX) => page.locator('.slider-container').evaluate((el, [a, b]) => {
+    const touch = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 200 });
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(a)], changedTouches: [touch(a)] }));
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [touch(b)] }));
+  }, [fromX, toX]);
+
+  await swipe(300, 100);
+  assert.equal(await page.locator('.slider-counter').textContent(), '2 / 3');
+  await swipe(200, 180); // too short to count as a swipe
+  assert.equal(await page.locator('.slider-counter').textContent(), '2 / 3');
+  await swipe(100, 300);
+  assert.equal(await page.locator('.slider-counter').textContent(), '1 / 3');
+  await page.context().close();
+});
+
+test('homepage: a single-image project has no counter or arrows', { skip }, async () => {
+  await seedProject({ title: 'Tek görsel', images: [threeImages[0]] });
+  const page = await newPage();
+  await page.goto(`${srv.base}/`);
+  await page.locator('.project-card').waitFor();
+
+  assert.equal(await page.locator('.slider-counter').count(), 0);
+  assert.equal(await page.locator('.slider-button').count(), 0);
+  await page.context().close();
+});
+
+test('homepage: a failed project load offers a retry', { skip }, async () => {
+  await seedProject({ title: 'Sonradan gelen' });
+  const page = await newPage();
+  let calls = 0;
+  await page.route(/\/api\/projects$/, (route) => {
+    calls += 1;
+    return calls === 1 ? route.fulfill({ status: 500, body: '' }) : route.continue();
+  });
+  await page.goto(`${srv.base}/`);
+
+  await page.getByRole('button', { name: 'Tekrar dene' }).click();
+  await page.locator('.project-card h3').getByText('Sonradan gelen').waitFor({ timeout: 5000 });
   await page.context().close();
 });
