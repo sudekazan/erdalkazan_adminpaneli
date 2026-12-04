@@ -67,15 +67,16 @@
     </div>
 
     <div id="errorModal" class="modal">
-        <div class="modal-content">
-            <h3>Hata</h3>
+        <div class="modal-content" role="alertdialog" aria-modal="true" aria-labelledby="errorTitle" aria-describedby="errorMessage">
+            <h3 id="errorTitle">Hata</h3>
             <p id="errorMessage"></p>
             <div class="modal-actions">
-                <button id="closeErrorModal" class="btn btn-primary">Tamam</button>
+                <button type="button" id="closeErrorModal" class="btn btn-primary">Kapat</button>
             </div>
         </div>
     </div>
 
+    <script src="/admin/js/modal.js"></script>
     <script src="/admin/js/image-picker.js"></script>
     <script src="/admin/js/send-form.js"></script>
     <script>
@@ -178,27 +179,20 @@
                     saveButton.stop();
                 });
 
-                // Set up error modal
-                const errorModal = document.getElementById('errorModal');
+                // Hata penceresi (Escape ya da dışarı tıklayınca da kapanır)
                 const errorMessage = document.getElementById('errorMessage');
                 const closeErrorModal = document.getElementById('closeErrorModal');
-                
+                const errorModal = Modal.create(document.getElementById('errorModal'), {
+                    initialFocus: closeErrorModal,
+                });
+
                 function showError(message) {
                     errorMessage.textContent = message;
-                    errorModal.style.display = 'flex';
+                    errorModal.open();
                 }
-                
-                closeErrorModal.addEventListener('click', () => {
-                    errorModal.style.display = 'none';
-                });
-                
-                // Close modal when clicking outside
-                window.onclick = (event) => {
-                    if (event.target === errorModal) {
-                        errorModal.style.display = 'none';
-                    }
-                };
-                
+
+                closeErrorModal.addEventListener('click', () => errorModal.close());
+
             } catch (error) {
                 console.error('Auth check error:', error);
                 window.location.href = '/admin/login.html';

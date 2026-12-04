@@ -451,3 +451,40 @@ test('login page: the button shows progress and the field is ready to type', { s
   assert.equal((await button.textContent()).trim(), 'Giriş Yap');
   await page.context().close();
 });
+
+test("edit page shows the server's reason when an image cannot be deleted", { skip }, async () => {
+  const p = await seedProject({
+    title: 'Görsel hatası',
+    images: [{ url: 'https://res.cloudinary.com/demo/image/upload/v1/erdalkazan-projects/aaa.jpg', filename: 'erdalkazan-projects/aaa' }],
+  });
+  const page = await newPage({ loggedIn: true });
+  await page.route(/\/images\/[^/]+$/, (route) => route.fulfill({
+    status: 404, contentType: 'application/json', body: '{"message":"Görsel bulunamadı"}',
+  }));
+  await page.goto(`${srv.base}/admin/edit.html?id=${p._id}`);
+  const remove = page.locator('.image-preview .remove-image').first();
+  await remove.waitFor();
+  await remove.focus();
+  await remove.click();
+
+  const dialog = page.locator('#deleteImageModal .modal-content');
+  assert.equal(await dialog.getAttribute('role'), 'dialog');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'cancelDeleteImage');
+  await page.locator('#confirmDeleteImage').click();
+
+  await page.locator('#errorModal').waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await page.locator('#errorMessage').textContent(), 'Görsel bulunamadı');
+  assert.equal(await page.locator('#closeErrorModal').textContent(), 'Kapat');
+  await page.context().close();
+});
+
+test('edit page without an id explains the problem instead of an alert', { skip }, async () => {
+  const page = await newPage({ loggedIn: true });
+  await page.goto(`${srv.base}/admin/edit.html`);
+
+  await page.locator('#errorModal').waitFor({ state: 'visible', timeout: 5000 });
+  assert.deepEqual(page.dialogs, []);
+  assert.match(await page.locator('#errorMessage').textContent(), /Proje seçilmedi/);
+  assert.equal(await page.locator('#errorModal a[href="/admin"]').textContent(), 'Projelere dön');
+  await page.context().close();
+});

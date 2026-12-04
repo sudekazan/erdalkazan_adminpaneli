@@ -68,26 +68,28 @@
     </div>
 
     <div id="errorModal" class="modal">
-        <div class="modal-content">
-            <h3>Hata</h3>
+        <div class="modal-content" role="alertdialog" aria-modal="true" aria-labelledby="errorTitle" aria-describedby="errorMessage">
+            <h3 id="errorTitle">Hata</h3>
             <p id="errorMessage"></p>
             <div class="modal-actions">
-                <button id="closeErrorModal" class="btn btn-primary">Tamam</button>
+                <a id="errorBackLink" href="/admin" class="btn btn-secondary" hidden>Projelere dön</a>
+                <button type="button" id="closeErrorModal" class="btn btn-primary">Kapat</button>
             </div>
         </div>
     </div>
 
     <div id="deleteImageModal" class="modal">
-        <div class="modal-content">
-            <h3>Görseli Sil</h3>
-            <p>Bu görseli silmek istediğinizden emin misiniz?</p>
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="deleteImageTitle" aria-describedby="deleteImageText">
+            <h3 id="deleteImageTitle">Görseli Sil</h3>
+            <p id="deleteImageText">Bu görseli silmek istediğinizden emin misiniz?</p>
             <div class="modal-actions">
-                <button id="cancelDeleteImage" class="btn btn-secondary">İptal</button>
-                <button id="confirmDeleteImage" class="btn btn-danger">Sil</button>
+                <button type="button" id="cancelDeleteImage" class="btn btn-secondary">İptal</button>
+                <button type="button" id="confirmDeleteImage" class="btn btn-danger">Sil</button>
             </div>
         </div>
     </div>
 
+    <script src="/admin/js/modal.js"></script>
     <script src="/admin/js/image-picker.js"></script>
     <script src="/admin/js/send-form.js"></script>
     <script>
@@ -120,8 +122,7 @@
 
                 projectId = new URLSearchParams(window.location.search).get('id');
                 if (!projectId) {
-                    alert('Proje ID bulunamadı. Admin paneline yönlendiriliyorsunuz.');
-                    window.location.href = '/admin';
+                    showError('Proje seçilmedi. Düzenlemek istediğiniz projeyi proje listesinden seçin.', { backLink: true });
                     return;
                 }
 
@@ -129,7 +130,7 @@
                 setupForm();
             } catch (error) {
                 console.error('Düzenleme sayfası yüklenemedi:', error);
-                showError(error.message || 'Sayfa yüklenirken bir hata oluştu. Lütfen sayfayı yenileyin.');
+                showError(error.message || 'Sayfa yüklenirken bir hata oluştu. Lütfen sayfayı yenileyin.', { backLink: true });
             }
         });
 
@@ -221,85 +222,80 @@
             });
         }
 
-        // Set up modals (Bu kısım görsel silme ve hata gösterme mantığını içerir ve değişmedi)
+        // Hata penceresi ve görsel silme onay penceresi
         function setupModals() {
-            // Error modal
-            const errorModal = document.getElementById('errorModal');
             const errorMessage = document.getElementById('errorMessage');
+            const errorBackLink = document.getElementById('errorBackLink');
             const closeErrorModal = document.getElementById('closeErrorModal');
-            
-            window.showError = function(message) {
-                errorMessage.textContent = message;
-                errorModal.style.display = 'flex';
-            };
-            
-            closeErrorModal.addEventListener('click', () => {
-                errorModal.style.display = 'none';
+            const errorModal = Modal.create(document.getElementById('errorModal'), {
+                initialFocus: closeErrorModal,
             });
-            
-            // Delete image modal
-            const deleteImageModal = document.getElementById('deleteImageModal');
+
+            // backLink: sayfa kullanılamıyorsa "Projelere dön" bağlantısını da göster
+            window.showError = function(message, { backLink = false } = {}) {
+                errorMessage.textContent = message;
+                errorBackLink.hidden = !backLink;
+                errorModal.open();
+            };
+
+            closeErrorModal.addEventListener('click', () => errorModal.close());
+
             const cancelDeleteImage = document.getElementById('cancelDeleteImage');
             const confirmDeleteImage = document.getElementById('confirmDeleteImage');
-            
-            window.openDeleteImageModal = function(imageId) {
-                imageToDelete = imageId;
-                deleteImageModal.style.display = 'flex';
-            };
-            
-            cancelDeleteImage.addEventListener('click', () => {
-                deleteImageModal.style.display = 'none';
-                imageToDelete = null;
+            let deleting = false;
+            const deleteModal = Modal.create(document.getElementById('deleteImageModal'), {
+                initialFocus: cancelDeleteImage,
+                canClose: () => !deleting,
+                onClose: () => { imageToDelete = null; },
             });
-            
+
+            window.openDeleteImageModal = function(imageId, trigger) {
+                imageToDelete = imageId;
+                deleteModal.open(trigger);
+            };
+
+            cancelDeleteImage.addEventListener('click', () => deleteModal.close());
+
             confirmDeleteImage.addEventListener('click', async () => {
-                if (!imageToDelete) {
-                    deleteImageModal.style.display = 'none';
-                    return;
-                }
-                
+                // Çift tıklama ikinci bir istek göndermesin
+                if (!imageToDelete || deleting) return;
+                const imageId = imageToDelete;
+                deleting = true;
+                confirmDeleteImage.disabled = true;
+                cancelDeleteImage.disabled = true;
+                confirmDeleteImage.textContent = 'Siliniyor...';
+
+                let message = null;
                 try {
-                    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/images/${encodeURIComponent(imageToDelete)}`, {
+                    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/images/${encodeURIComponent(imageId)}`, {
                         method: 'DELETE',
                         credentials: 'same-origin'
                     });
-                    
                     if (response.ok) {
-                        existingImages = existingImages.filter(img => img._id !== imageToDelete);
-                        updateImagePreviews();
+                        existingImages = existingImages.filter(img => img._id !== imageId);
                     } else {
-                        const error = await response.json();
-                        throw new Error(error.message || 'Görsel silinirken bir hata oluştu');
+                        const data = await response.json().catch(() => ({}));
+                        message = data.message || 'Görsel silinirken bir hata oluştu.';
                     }
                 } catch (error) {
                     console.error('Error deleting image:', error);
-                    showError('Görsel silinirken bir hata oluştu. Lütfen tekrar deneyin.');
+                    message = 'Bağlantı kesildi. İnternetinizi kontrol edip tekrar deneyin.';
+                } finally {
+                    deleting = false;
+                    confirmDeleteImage.disabled = false;
+                    cancelDeleteImage.disabled = false;
+                    confirmDeleteImage.textContent = 'Sil';
                 }
-                
-                deleteImageModal.style.display = 'none';
-                imageToDelete = null;
-            });
-            
-            // Close modals when clicking outside
-            window.onclick = (event) => {
-                if (event.target === errorModal) {
-                    errorModal.style.display = 'none';
-                } else if (event.target === deleteImageModal) {
-                    deleteImageModal.style.display = 'none';
-                    imageToDelete = null;
-                }
-            };
-            
-            // Close modals with Escape key
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    errorModal.style.display = 'none';
-                    deleteImageModal.style.display = 'none';
-                    imageToDelete = null;
+
+                deleteModal.close();
+                if (message) {
+                    showError(message);
+                } else {
+                    updateImagePreviews();
                 }
             });
         }
-        
+
         // Veriyi HTML'e eklemeden önce kaçışla (XSS önlemi)
         function escapeHtml(value) {
             return String(value ?? '').replace(/[&<>"']/g, c => (
@@ -322,7 +318,7 @@
             grid.innerHTML = existingImages.map(image => `
                 <div class="image-preview">
                     <img src="${escapeHtml(image.url)}" alt="Proje görseli">
-                    <button type="button" class="remove-image" aria-label="Görseli sil" onclick="openDeleteImageModal('${escapeHtml(image._id)}')">
+                    <button type="button" class="remove-image" aria-label="Görseli sil" onclick="openDeleteImageModal('${escapeHtml(image._id)}', this)">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
