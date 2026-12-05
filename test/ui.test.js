@@ -595,3 +595,14 @@ test('admin: logging out still leaves the page when the server cannot be reached
   await page.waitForURL(/login\.html$/);
   await page.context().close();
 });
+
+test('homepage on a phone: project images are actually visible', { skip }, async () => {
+  await seedProject({ title: 'Telefonda görsel', images: threeImages });
+  const page = await newPage({ viewport: { width: 375, height: 740 }, hasTouch: true });
+  await page.goto(`${srv.base}/`);
+  await page.locator('.slider-image.active').waitFor({ state: 'attached' });
+
+  const height = await page.$eval('.slider-container', (c) => c.getBoundingClientRect().height);
+  assert.ok(height >= 250, `image area is ${height}px tall`);
+  await page.context().close();
+});

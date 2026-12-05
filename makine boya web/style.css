@@ -205,10 +205,12 @@ body {
     background: #f8f9fa;
 }
 
+/* Kapsayıcı slider alanını tamamen doldurur. "height: 100%" telefonda işe
+   yaramıyordu (üst öğenin yalnızca min-height'ı var) ve görseller 0 px
+   yüksekliğinde kalıp görünmüyordu. */
 .slider-container {
-    width: 100%;
-    height: 100%;
-    position: relative;
+    position: absolute;
+    inset: 0;
     overflow: hidden;
 }
 
