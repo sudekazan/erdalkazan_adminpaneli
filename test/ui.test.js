@@ -647,3 +647,22 @@ for (const [device, viewport] of [['phone', { width: 375, height: 667 }], ['desk
     await page.context().close();
   });
 }
+
+for (const path of ['/admin/', '/admin/new.html', '/admin/edit.html?id=PROJECT']) {
+  test(`admin on a small phone: the header of ${path.split('?')[0]} is one slim row`, { skip }, async () => {
+    const p = await seedProject({ title: 'Başlık' });
+    const page = await newPage({ loggedIn: true, viewport: { width: 360, height: 740 }, hasTouch: true });
+    await page.goto(srv.base + path.replace('PROJECT', p._id));
+    await page.locator('#logoutBtn').waitFor();
+
+    const header = await page.locator('.admin-header').boundingBox();
+    assert.ok(header.height <= 64, `header is ${header.height}px tall`);
+    for (const link of await page.locator('.admin-header nav a, .admin-header nav button').all()) {
+      const box = await link.boundingBox();
+      assert.ok(box.height >= 44, `${await link.textContent()} is ${box.height}px tall`);
+      assert.ok(box.x + box.width <= 360, 'link fits on screen');
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, 'no sideways scrolling');
+    await page.context().close();
+  });
+}
