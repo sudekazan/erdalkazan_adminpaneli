@@ -35,22 +35,27 @@ fi
 if docker exec "$cid" sh -c '[ -n "${TRUST_PROXY:-}" ]'; then trust="tanımlı"; else trust="tanımlı değil"; fi
 echo "TRUST_PROXY: $trust"
 
-# Önünde ters proxy (HTTPS sağlayan ara sunucu) var mı?
+# Önünde ters proxy (HTTPS sağlayan ara sunucu) ya da tünel (Cloudflare Tunnel) var mı?
 proxy="yok"
 if docker ps --format '{{.Image}}' | grep -Eiq 'caddy|nginx|traefik|haproxy'; then proxy="var"; fi
 for s in nginx caddy apache2 haproxy traefik; do
   if systemctl is-active --quiet "$s" 2>/dev/null; then proxy="var"; fi
 done
+if docker ps --format '{{.Image}}' | grep -Eiq 'cloudflared'; then proxy="var (tünel)"; fi
+if systemctl is-active --quiet cloudflared 2>/dev/null; then proxy="var (tünel)"; fi
 echo "Ters proxy: $proxy"
 
 port=$(docker port "$cid" 3000/tcp 2>/dev/null || true)
 case "$port" in
-  "") echo "3000 portu: dışarıya açılmamış (yalnızca Docker ağı)" ;;
+  "") echo "3000 portu: dışarıya açılmamış (yalnızca Docker ağı)"
+      if [ "$proxy" = "yok" ]; then
+        echo "::warning::Siteye dışarıdan ulaşan bir yol bulunamadı (ters proxy yok, 3000 portu kapalı). Site internetten açılmıyor olabilir."
+      fi ;;
   *127.0.0.1*|*"[::1]"*) echo "3000 portu: yalnızca sunucunun kendisinden erişilebilir" ;;
   *) echo "3000 portu: internetten doğrudan erişilebilir" ;;
 esac
 
-if [ "$proxy" = "var" ] && [ "$trust" = "tanımlı değil" ]; then
+if [ "$proxy" != "yok" ] && [ "$trust" = "tanımlı değil" ]; then
   echo "::warning::Ters proxy var ama TRUST_PROXY tanımlı değil: giriş deneme sınırı tüm ziyaretçileri tek kişi sayar. Ayarlara TRUST_PROXY=1 eklenmeli."
 fi
 

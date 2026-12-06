@@ -3,8 +3,10 @@
 /* General Styles */
 :root {
   --primary-color: #2c3e50;
-  --secondary-color: #3498db;
-  --danger-color: #e74c3c;
+  /* Beyaz yazıyla en az 4,5:1 okunabilirlik (WCAG AA) sağlayan tonlar */
+  --secondary-color: #1e3a5f; /* sitedeki marka rengi: lacivert */
+  --secondary-hover: #152a45;
+  --danger-color: #c0392b;
   --success-color: #2ecc71;
   --warning-color: #f39c12;
   --light-gray: #f5f6fa;
@@ -29,6 +31,10 @@ select {
   font: inherit;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   line-height: 1.6;
@@ -45,7 +51,7 @@ a {
 }
 
 a:hover {
-  color: #2980b9;
+  color: var(--secondary-hover);
   text-decoration: none;
 }
 
@@ -78,17 +84,17 @@ a:hover {
 }
 
 .btn-primary:hover {
-  background-color: #2980b9;
+  background-color: var(--secondary-hover);
   color: white;
 }
 
 .btn-secondary {
-  background-color: #95a5a6;
+  background-color: #5f6b73;
   color: white;
 }
 
 .btn-secondary:hover {
-  background-color: #7f8c8d;
+  background-color: #4a545b;
   color: white;
 }
 
@@ -98,27 +104,29 @@ a:hover {
 }
 
 .btn-danger:hover {
-  background-color: #c0392b;
+  background-color: #a93226;
   color: white;
 }
 
+/* Düzenleme sakin bir renkte; dikkat çeken kırmızı yalnızca silmeye ait */
 .btn-edit {
-  background-color: #f39c12;
-  color: white;
+  background-color: #fff;
+  color: var(--secondary-color);
+  box-shadow: inset 0 0 0 1px var(--secondary-color);
 }
 
 .btn-edit:hover {
-  background-color: #d35400;
-  color: white;
+  background-color: #e8eef5;
+  color: var(--secondary-hover);
 }
 
 .btn-delete {
-  background-color: #e74c3c;
+  background-color: var(--danger-color);
   color: white;
 }
 
 .btn-delete:hover {
-  background-color: #c0392b;
+  background-color: #a93226;
   color: white;
 }
 
@@ -169,20 +177,36 @@ a:hover {
   margin-left: 1.5rem;
 }
 
-.admin-header nav ul li a {
+.admin-header nav ul li a,
+.admin-header nav ul li .nav-link {
   color: var(--text-color);
   font-weight: 500;
   display: flex;
   align-items: center;
 }
 
-.admin-header nav ul li a i {
+.admin-header nav ul li .nav-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.admin-header nav ul li a i,
+.admin-header nav ul li .nav-link i {
   margin-right: 0.5rem;
 }
 
 .admin-header nav ul li a:hover,
+.admin-header nav ul li .nav-link:hover,
 .admin-header nav ul li a.active {
   color: var(--secondary-color);
+  /* Lacivert koyu metne çok yakın: hangi sayfada olunduğu alt çizgiyle de belli */
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
 }
 
 /* Admin Main Content */
@@ -333,7 +357,7 @@ a:hover {
 .form-group select:focus {
   outline: none;
   border-color: var(--secondary-color);
-  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+  box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.25);
 }
 
 .form-actions {
@@ -387,9 +411,9 @@ a:hover {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
-  width: 30px;
-  height: 30px;
-  background-color: rgba(231, 76, 60, 0.9);
+  width: 40px;
+  height: 40px;
+  background-color: rgba(192, 57, 43, 0.95);
   color: white;
   border: none;
   border-radius: 50%;
@@ -397,12 +421,21 @@ a:hover {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0;
+  opacity: 1;
   transition: var(--transition);
 }
 
-.image-preview:hover .remove-image {
-  opacity: 1;
+/* Fareli cihazlarda buton yalnızca görselin üzerine gelince ya da klavyeyle
+   odaklanınca görünür; dokunmatik ekranlarda hep görünür. */
+@media (hover: hover) and (pointer: fine) {
+  .remove-image {
+    opacity: 0;
+  }
+
+  .image-preview:hover .remove-image,
+  .image-preview:focus-within .remove-image {
+    opacity: 1;
+  }
 }
 
 .no-images {
@@ -424,6 +457,18 @@ a:hover {
 .loading-spinner i {
   margin-right: 0.5rem;
   animation: spin 1s linear infinite;
+}
+
+.save-button progress {
+  width: 5rem;
+  height: 0.5rem;
+  margin: 0 0.5rem;
+  accent-color: white;
+}
+
+.save-percent {
+  font-variant-numeric: tabular-nums;
+  min-width: 2.5rem;
 }
 
 @keyframes spin {
@@ -463,6 +508,20 @@ a:hover {
 .modal p {
   margin: 1rem 0 2rem;
   color: var(--text-color);
+}
+
+.modal .error-message:empty {
+  display: none;
+}
+
+.modal .error-message {
+  margin: -1rem 0 1.5rem;
+  color: var(--danger-color);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .modal-actions {
@@ -553,32 +612,46 @@ a:hover {
 }
 
 @media (max-width: 768px) {
+  /* Telefonda başlık tek ince satır: logo + sayfa adı solda, bağlantılar sağda */
   .admin-header {
-    flex-direction: column;
-    padding: 1rem;
-    align-items: center;
+    padding: 0.25rem 0.75rem;
+    gap: 0.5rem;
   }
-  
+
   .admin-header .logo {
-    margin-bottom: 1rem;
-    flex-direction: column;
-    text-align: center;
+    min-width: 0;
   }
 
   .admin-header .logo img {
-    margin-right: 0;
-    margin-bottom: 0.5rem;
+    height: 28px;
+    margin-right: 0.5rem;
   }
-  
+
+  .admin-header h1 {
+    font-size: 1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .admin-header nav ul {
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
-    margin-top: 0;
+    gap: 0.75rem;
   }
-  
+
   .admin-header nav ul li {
     margin: 0;
+  }
+
+  .admin-header nav ul li a,
+  .admin-header nav ul li .nav-link {
+    min-height: 44px; /* parmakla rahat basılabilsin */
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  .admin-header nav ul li a i,
+  .admin-header nav ul li .nav-link i {
+    margin-right: 0.35rem;
   }
   
   .admin-main {
@@ -615,10 +688,6 @@ a:hover {
 }
 
 @media (max-width: 480px) {
-    .admin-header h1 {
-        font-size: 1.2rem;
-    }
-
     .projects-grid {
         grid-template-columns: 1fr;
     }

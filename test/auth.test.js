@@ -100,3 +100,40 @@ for (const missing of ['ADMIN_PASSWORD', 'JWT_SECRET']) {
     assert.equal(res.headers.get('set-cookie'), null);
   }));
 }
+
+test('a session stops working after logout', async () => {
+  const cookie = await login(srv.base);
+  const before = await fetch(`${srv.base}/admin/check-auth`, { headers: { Cookie: cookie } });
+  assert.equal(before.status, 200);
+
+  const out = await fetch(`${srv.base}/admin/logout`, { method: 'POST', headers: { Cookie: cookie } });
+  assert.equal(out.status, 200);
+
+  const after = await fetch(`${srv.base}/admin/check-auth`, { headers: { Cookie: cookie } });
+  assert.equal(after.status, 401);
+  const write = await fetch(`${srv.base}/api/projects/507f1f77bcf86cd799439011`, { method: 'DELETE', headers: { Cookie: cookie } });
+  assert.equal(write.status, 401);
+});
+
+test('logging out one session leaves another session working', async () => {
+  const first = await login(srv.base);
+  const second = await login(srv.base);
+  await fetch(`${srv.base}/admin/logout`, { method: 'POST', headers: { Cookie: first } });
+
+  const res = await fetch(`${srv.base}/admin/check-auth`, { headers: { Cookie: second } });
+  assert.equal(res.status, 200);
+});
+
+test('logout with an invalid or missing session still succeeds', async () => {
+  const expired = jwt.sign({ role: 'admin', jti: 'eski' }, process.env.JWT_SECRET, { expiresIn: -10 });
+  for (const headers of [{ Cookie: 'token=bozuk-deger' }, { Cookie: `token=${expired}` }, {}]) {
+    const res = await fetch(`${srv.base}/admin/logout`, { method: 'POST', headers });
+    assert.equal(res.status, 200);
+  }
+});
+
+test('a session token without an id is not accepted', async () => {
+  const legacy = jwt.sign({ role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '1h', algorithm: 'HS256' });
+  const res = await fetch(`${srv.base}/admin/check-auth`, { headers: { Cookie: `token=${legacy}` } });
+  assert.equal(res.status, 401);
+});
