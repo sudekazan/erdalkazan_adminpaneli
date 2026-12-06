@@ -162,8 +162,8 @@ body {
 .description {
     line-height: 1.6;
     color: #555;
-    text-align: justify;
-    text-justify: inter-word;
+    /* İki yana yaslama dar ekranda kelime arasında boşluklar açıyordu */
+    text-align: left;
 }
 
 .description p + p {
@@ -315,8 +315,8 @@ body {
 .project-description {
     line-height: 1.6;
     color: #555;
-    text-align: justify;
-    text-justify: inter-word;
+    /* İki yana yaslama dar ekranda kelime arasında boşluklar açıyordu */
+    text-align: left;
 }
 
 /* İletişim Bölümü */
