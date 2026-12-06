@@ -626,3 +626,24 @@ test('homepage on a phone: the floating buttons never cover the slider arrows', 
   }
   await page.context().close();
 });
+
+for (const [device, viewport] of [['phone', { width: 375, height: 667 }], ['desktop', { width: 1280, height: 800 }]]) {
+  test(`homepage on a ${device}: the first screen says what is offered and how to ask for a quote`, { skip }, async () => {
+    const page = await newPage({ viewport });
+    await page.goto(`${srv.base}/`);
+
+    assert.equal((await page.locator('.navbar .logo').textContent()).trim(), 'Erdal Kazan · Makina Boya');
+    assert.equal(await page.locator('h1').count(), 1, 'one main heading');
+    assert.equal((await page.locator('h1').textContent()).trim(), 'Sanayi makine ve ekipman boyası');
+
+    const cta = page.getByRole('link', { name: /WhatsApp'tan teklif al/ });
+    assert.equal(await cta.getAttribute('href'), 'https://wa.me/905372568244');
+    const box = await cta.boundingBox();
+    assert.ok(box.y + box.height <= viewport.height, 'quote button is visible without scrolling');
+    const nav = await page.locator('.navbar').boundingBox();
+    const heading = await page.locator('h1').boundingBox();
+    assert.ok(heading.y >= nav.y + nav.height, 'heading is not hidden under the menu');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width, 'no sideways scrolling');
+    await page.context().close();
+  });
+}
