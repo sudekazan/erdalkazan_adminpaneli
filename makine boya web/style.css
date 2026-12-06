@@ -50,7 +50,7 @@ body {
 }
 
 .nav-links a:hover {
-    color: #007bff;
+    color: #0062cc;
 }
 
 /* Mobil menü butonu (yalnızca dar ekranlarda görünür) */
@@ -113,7 +113,7 @@ body {
 .blue-line {
     width: 50px;
     height: 3px;
-    background-color: #007bff;
+    background-color: #0062cc;
     margin: 10px 0;
 }
 
@@ -136,7 +136,7 @@ body {
 }
 
 .social-icons a:hover {
-    color: #007bff;
+    color: #0062cc;
 }
 
 .about-info {
@@ -256,7 +256,7 @@ body {
 }
 
 .slider-container:focus-visible {
-    outline: 3px solid #007bff;
+    outline: 3px solid #0062cc;
     outline-offset: -3px;
 }
 
@@ -285,7 +285,7 @@ body {
 }
 
 .retry-button {
-    background: #007bff;
+    background: #0062cc;
     color: #fff;
     border: none;
     border-radius: 5px;
@@ -295,7 +295,7 @@ body {
 }
 
 .retry-button:hover {
-    background: #0056b3;
+    background: #004c9e;
 }
 
 .project-info {
@@ -351,12 +351,12 @@ body {
 }
 
 .contact-item:hover {
-    color: #007bff;
+    color: #0062cc;
 }
 
 .contact-item i {
     font-size: 1.5rem;
-    color: #007bff;
+    color: #0062cc;
 }
 
 /* Responsive Tasarım */
@@ -428,7 +428,7 @@ body {
     width: 50px;
     height: 50px;
     border-radius: 50%;
-    background-color: #007bff;
+    background-color: #0062cc;
     color: white;
     border: none;
     cursor: pointer;
@@ -449,7 +449,7 @@ body {
 }
 
 .back-to-top:hover {
-    background-color: #0056b3;
+    background-color: #004c9e;
     transform: translateY(-3px);
 }
 
@@ -465,7 +465,8 @@ html {
     right: 30px;
     width: 60px;
     height: 60px;
-    background-color: #25d366;
+    /* Tanıdık WhatsApp yeşilinin, beyaz simgeyle yeterli kontrast veren koyu tonu */
+    background-color: #1a9e4b;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -480,7 +481,7 @@ html {
 
 .whatsapp-bubble:hover {
     transform: scale(1.1);
-    background-color: #128c7e;
+    background-color: #168a41;
 }
 
 .whatsapp-tooltip {
