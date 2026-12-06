@@ -522,12 +522,37 @@ html {
         font-size: 1.5rem;
     }
 
+    /* WhatsApp'ın yanına değil üstüne: sağ kenarda dar bir sütun kaplar */
     .back-to-top {
-        bottom: 20px;
-        right: 80px;
+        bottom: 80px;
+        right: 22px;
         width: 45px;
         height: 45px;
         font-size: 1rem;
+    }
+
+    /* Telefonda oklar sayaçla birlikte görselin alt ortasında; sağ kenardaki
+       sabit butonlar bunları hiçbir kaydırma konumunda kapatmaz. */
+    .slider-button {
+        top: auto;
+        bottom: 8px;
+        transform: none;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 12px;
+        border-radius: 8px;
+    }
+
+    .slider-button.prev {
+        left: calc(50% - 110px);
+    }
+
+    .slider-button.next {
+        right: calc(50% - 110px);
+    }
+
+    .slider-counter {
+        bottom: 18px;
     }
 
     .whatsapp-tooltip {

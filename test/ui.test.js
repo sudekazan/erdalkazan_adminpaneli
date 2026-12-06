@@ -606,3 +606,23 @@ test('homepage on a phone: project images are actually visible', { skip }, async
   assert.ok(height >= 250, `image area is ${height}px tall`);
   await page.context().close();
 });
+
+test('homepage on a phone: the floating buttons never cover the slider arrows', { skip }, async () => {
+  await seedProject({ title: 'Oklar', images: threeImages });
+  const page = await newPage({ viewport: { width: 375, height: 740 }, hasTouch: true });
+  await page.goto(`${srv.base}/`);
+  await page.locator('.slider-button.next').waitFor();
+
+  // The floating buttons are fixed, so compare horizontal ranges: if they do
+  // not overlap, no scroll position can put one over an arrow.
+  const xRange = (sel) => page.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return [r.left, r.right]; });
+  const overlaps = ([a1, a2], [b1, b2]) => a1 < b2 && b1 < a2;
+  for (const arrow of ['.slider-button.prev', '.slider-button.next']) {
+    for (const floating of ['.whatsapp-bubble', '.back-to-top']) {
+      assert.equal(overlaps(await xRange(arrow), await xRange(floating)), false, `${arrow} / ${floating}`);
+    }
+    const box = await page.locator(arrow).boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44, `${arrow} is ${box.width}x${box.height}`);
+  }
+  await page.context().close();
+});
