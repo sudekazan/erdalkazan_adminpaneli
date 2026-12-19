@@ -31,6 +31,12 @@ app.use((req, res, next) => {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
   });
+  // In production the site is served over HTTPS: tell browsers to keep using
+  // it for 180 days. No includeSubDomains, since other subdomains are unknown.
+  // Checked per request so tests (and a misconfigured NODE_ENV) behave as set.
+  if (process.env.NODE_ENV === 'production') {
+    res.set('Strict-Transport-Security', 'max-age=15552000');
+  }
   next();
 });
 

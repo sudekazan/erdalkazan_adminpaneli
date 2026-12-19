@@ -17,7 +17,7 @@
             <nav>
                 <ul>
                     <li><a href="/admin" class="active"><i class="fas fa-th-large"></i> Projeler</a></li>
-                    <li><a href="#" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</a></li>
+                    <li><button type="button" id="logoutBtn" class="nav-link"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</button></li>
                 </ul>
             </nav>
         </header>
@@ -37,16 +37,19 @@
     </div>
 
     <div id="deleteModal" class="modal">
-        <div class="modal-content">
-            <h3>Projeyi Sil</h3>
-            <p>Bu projeyi silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.</p>
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteText">
+            <h3 id="deleteTitle">Projeyi Sil</h3>
+            <p id="deleteText">Bu projeyi silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.</p>
+            <p id="deleteError" class="error-message" role="alert"></p>
             <div class="modal-actions">
-                <button id="cancelDelete" class="btn btn-secondary">İptal</button>
-                <button id="confirmDelete" class="btn btn-danger">Sil</button>
+                <button type="button" id="cancelDelete" class="btn btn-secondary">İptal</button>
+                <button type="button" id="confirmDelete" class="btn btn-danger">Sil</button>
             </div>
         </div>
     </div>
 
+    <script src="/admin/js/modal.js"></script>
+    <script src="/admin/js/logout.js"></script>
     <script>
         // Check authentication status on page load
         document.addEventListener('DOMContentLoaded', async () => {
@@ -63,64 +66,69 @@
                 // Load projects
                 loadProjects();
                 
-                // Set up logout button
-                document.getElementById('logoutBtn').addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    await fetch('/admin/logout', {
-                        method: 'POST',
-                        credentials: 'same-origin'
-                    });
-                    window.location.href = '/admin/login.html';
-                });
                 
-                // Set up delete modal
+                // Silme onay penceresi
                 let projectToDelete = null;
+                let deleting = false;
                 const deleteModal = document.getElementById('deleteModal');
+                const deleteError = document.getElementById('deleteError');
                 const cancelDeleteBtn = document.getElementById('cancelDelete');
                 const confirmDeleteBtn = document.getElementById('confirmDelete');
-                
-                window.openDeleteModal = (projectId) => {
-                    projectToDelete = projectId;
-                    deleteModal.style.display = 'flex';
-                };
-                
-                cancelDeleteBtn.addEventListener('click', () => {
-                    deleteModal.style.display = 'none';
-                    projectToDelete = null;
+                const modal = Modal.create(deleteModal, {
+                    initialFocus: cancelDeleteBtn,
+                    canClose: () => !deleting,
+                    onClose: () => { projectToDelete = null; },
                 });
-                
+
+                window.openDeleteModal = (projectId, trigger) => {
+                    projectToDelete = projectId;
+                    deleteError.textContent = '';
+                    modal.open(trigger);
+                };
+
+                cancelDeleteBtn.addEventListener('click', () => modal.close());
+
                 confirmDeleteBtn.addEventListener('click', async () => {
-                    if (!projectToDelete) return;
-                    
+                    // Çift tıklama ikinci bir istek göndermesin
+                    if (!projectToDelete || deleting) return;
+                    deleting = true;
+                    confirmDeleteBtn.disabled = true;
+                    cancelDeleteBtn.disabled = true;
+                    confirmDeleteBtn.textContent = 'Siliniyor...';
+                    deleteError.textContent = '';
+
+                    let message = null;
                     try {
-                        const response = await fetch(`/api/projects/${projectToDelete}`, {
+                        const response = await fetch(`/api/projects/${encodeURIComponent(projectToDelete)}`, {
                             method: 'DELETE',
                             credentials: 'same-origin'
                         });
-                        
-                        if (response.ok) {
-                            loadProjects(); // Reload the projects list
-                        } else {
-                            const error = await response.json();
-                            alert(error.message || 'Proje silinirken bir hata oluştu');
+                        if (response.status === 401) {
+                            window.location.href = '/admin/login.html';
+                            return;
+                        }
+                        if (!response.ok) {
+                            const data = await response.json().catch(() => ({}));
+                            message = data.message || 'Proje silinirken bir hata oluştu.';
                         }
                     } catch (error) {
                         console.error('Delete error:', error);
-                        alert('Bir hata oluştu. Lütfen tekrar deneyin.');
+                        message = 'Bağlantı kesildi. İnternetinizi kontrol edip tekrar deneyin.';
+                    } finally {
+                        deleting = false;
+                        confirmDeleteBtn.disabled = false;
+                        cancelDeleteBtn.disabled = false;
+                        confirmDeleteBtn.textContent = 'Sil';
                     }
-                    
-                    deleteModal.style.display = 'none';
-                    projectToDelete = null;
+
+                    if (message) {
+                        deleteError.textContent = message;
+                        return;
+                    }
+                    modal.close();
+                    loadProjects();
                 });
-                
-                // Close modal when clicking outside
-                window.onclick = (event) => {
-                    if (event.target === deleteModal) {
-                        deleteModal.style.display = 'none';
-                        projectToDelete = null;
-                    }
-                };
-                
+
             } catch (error) {
                 console.error('Auth check error:', error);
                 window.location.href = '/admin/login.html';
@@ -171,7 +179,7 @@
                                     <a href="/admin/edit.html?id=${encodeURIComponent(project._id)}" class="btn btn-sm btn-edit">
                                         <i class="fas fa-edit"></i> Düzenle
                                     </a>
-                                    <button onclick="openDeleteModal('${id}')" class="btn btn-sm btn-delete">
+                                    <button type="button" onclick="openDeleteModal('${id}', this)" class="btn btn-sm btn-delete">
                                         <i class="fas fa-trash"></i> Sil
                                     </button>
                                 </div>

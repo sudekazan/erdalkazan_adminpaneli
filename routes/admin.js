@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { verifySession } = require('../middleware/auth');
+const { verifySession, revokeSession } = require('../middleware/auth');
 const { createLoginLimiter } = require('../middleware/loginLimiter');
 
 const router = express.Router();
@@ -52,12 +52,20 @@ router.post('/login', async (req, res) => {
   }
 
   loginLimiter.reset(clientKey);
-  const token = jwt.sign({ role: 'admin' }, secret, { expiresIn: '24h', algorithm: 'HS256' });
+  const token = jwt.sign({ role: 'admin' }, secret, {
+    expiresIn: '24h',
+    algorithm: 'HS256',
+    jwtid: crypto.randomUUID(),
+  });
   res.cookie('token', token, { ...cookieOptions(), maxAge: 24 * 60 * 60 * 1000 });
   res.json({ message: 'Giriş başarılı' });
 });
 
+// Geçerli bir oturumla çıkış yapılırsa oturum anahtarı sunucuda da geçersiz
+// sayılır (çerez kopyalanmış olsa bile). Oturum geçersiz ya da yoksa çıkış
+// yine başarılı olur.
 router.post('/logout', (req, res) => {
+  revokeSession(verifySession(req));
   res.clearCookie('token', cookieOptions());
   res.json({ message: 'Çıkış yapıldı' });
 });

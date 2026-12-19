@@ -17,7 +17,7 @@
             <nav>
                 <ul>
                     <li><a href="/admin"><i class="fas fa-arrow-left"></i> Geri Dön</a></li>
-                    <li><a href="#" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</a></li>
+                    <li><button type="button" id="logoutBtn" class="nav-link"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</button></li>
                 </ul>
             </nav>
         </header>
@@ -54,10 +54,12 @@
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="window.location.href='/admin'">İptal</button>
-                    <button type="submit" class="btn btn-primary">
-                        <span id="submitBtnText">Değişiklikleri Kaydet</span>
-                        <span id="loadingSpinner" class="loading-spinner" style="display: none;">
-                            <i class="fas fa-spinner fa-spin"></i> Kaydediliyor...
+                    <button type="submit" class="btn btn-primary save-button">
+                        <span class="save-text">Değişiklikleri Kaydet</span>
+                        <span class="save-busy loading-spinner" hidden>
+                            <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Kaydediliyor...
+                            <progress id="uploadProgress" max="100" value="0" aria-label="Yükleme ilerlemesi" hidden></progress>
+                            <span class="save-percent" aria-live="polite"></span>
                         </span>
                     </button>
                 </div>
@@ -66,27 +68,31 @@
     </div>
 
     <div id="errorModal" class="modal">
-        <div class="modal-content">
-            <h3>Hata</h3>
+        <div class="modal-content" role="alertdialog" aria-modal="true" aria-labelledby="errorTitle" aria-describedby="errorMessage">
+            <h3 id="errorTitle">Hata</h3>
             <p id="errorMessage"></p>
             <div class="modal-actions">
-                <button id="closeErrorModal" class="btn btn-primary">Tamam</button>
+                <a id="errorBackLink" href="/admin" class="btn btn-secondary" hidden>Projelere dön</a>
+                <button type="button" id="closeErrorModal" class="btn btn-primary">Kapat</button>
             </div>
         </div>
     </div>
 
     <div id="deleteImageModal" class="modal">
-        <div class="modal-content">
-            <h3>Görseli Sil</h3>
-            <p>Bu görseli silmek istediğinizden emin misiniz?</p>
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="deleteImageTitle" aria-describedby="deleteImageText">
+            <h3 id="deleteImageTitle">Görseli Sil</h3>
+            <p id="deleteImageText">Bu görseli silmek istediğinizden emin misiniz?</p>
             <div class="modal-actions">
-                <button id="cancelDeleteImage" class="btn btn-secondary">İptal</button>
-                <button id="confirmDeleteImage" class="btn btn-danger">Sil</button>
+                <button type="button" id="cancelDeleteImage" class="btn btn-secondary">İptal</button>
+                <button type="button" id="confirmDeleteImage" class="btn btn-danger">Sil</button>
             </div>
         </div>
     </div>
 
+    <script src="/admin/js/modal.js"></script>
+    <script src="/admin/js/logout.js"></script>
     <script src="/admin/js/image-picker.js"></script>
+    <script src="/admin/js/send-form.js"></script>
     <script>
         // Global variables
         let projectId = null; 
@@ -94,7 +100,10 @@
         // Yeni seçilen (henüz yüklenmemiş) görseller
         const picker = ImagePicker.create({
             onError: (message) => window.showError(message),
-            onChange: () => updateImagePreviews()
+            onChange: () => {
+                UnsavedChanges.markDirty();
+                updateImagePreviews();
+            }
         });
         let imageToDelete = null; 
         
@@ -114,8 +123,7 @@
 
                 projectId = new URLSearchParams(window.location.search).get('id');
                 if (!projectId) {
-                    alert('Proje ID bulunamadı. Admin paneline yönlendiriliyorsunuz.');
-                    window.location.href = '/admin';
+                    pageUnavailable('Proje seçilmedi. Düzenlemek istediğiniz projeyi proje listesinden seçin.');
                     return;
                 }
 
@@ -123,14 +131,21 @@
                 setupForm();
             } catch (error) {
                 console.error('Düzenleme sayfası yüklenemedi:', error);
-                showError(error.message || 'Sayfa yüklenirken bir hata oluştu. Lütfen sayfayı yenileyin.');
+                pageUnavailable(error.message || 'Sayfa yüklenirken bir hata oluştu. Lütfen sayfayı yenileyin.');
             }
         });
+
+        // Proje yüklenemezse form gizlenir (yanlışlıkla gönderilemesin);
+        // yalnızca hata ve "Projelere dön" bağlantısı kalır.
+        function pageUnavailable(message) {
+            document.getElementById('projectForm').hidden = true;
+            showError(message, { backLink: true });
+        }
 
         // Load project data
         async function loadProject(id) {
             try {
-                const response = await fetch(`/api/projects/${id}`, {
+                const response = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
                     credentials: 'same-origin'
                 });
                 
@@ -165,8 +180,8 @@
         function setupForm() {
             const form = document.getElementById('projectForm');
             const imageUpload = document.getElementById('imageUpload');
-            const submitBtnText = document.getElementById('submitBtnText');
-            const loadingSpinner = document.getElementById('loadingSpinner');
+            const saveButton = SaveButton(form.querySelector('button[type="submit"]'));
+            UnsavedChanges.track(form);
             
             // Handle file selection
             imageUpload.addEventListener('change', (e) => {
@@ -186,132 +201,119 @@
                     return;
                 }
                 
-                // Disable form and show loading state
-                const submitBtn = form.querySelector('button[type="submit"]');
-                submitBtn.disabled = true;
-                submitBtnText.style.display = 'none';
-                loadingSpinner.style.display = 'inline-block';
-                
+                saveButton.start();
+
                 try {
                     const formData = new FormData();
                     formData.append('title', title);
-                    
-                    // Alt başlık kaldırıldı
-                    
+
                     const description = document.getElementById('description').value.trim();
                     if (description) formData.append('description', description);
-                    
-                    // Teknolojiler kaldırıldı
-                    
-                    // Add new files to form data
+
                     picker.files.forEach(file => {
                         formData.append('images', file);
                     });
-                    
-                    // Update project
-                    const response = await fetch(`/api/projects/${projectId}`, {
-                        method: 'PUT',
-                        body: formData,
-                        credentials: 'same-origin'
-                    });
-                    
-                    if (response.ok) {
-                        window.location.href = '/admin';
-                    } else {
-                        const error = await response.json();
-                        throw new Error(error.message || 'Proje güncellenirken bir hata oluştu');
+
+                    const result = await sendForm(`/api/projects/${encodeURIComponent(projectId)}`, 'PUT', formData, saveButton.progress);
+                    if (result.status === 401) {
+                        // Oturum bitmiş: giriş sayfasına git (sayfada kalınırsa düğme kullanılabilsin)
+                        saveButton.stop();
+                        window.location.href = '/admin/login.html';
+                        return;
                     }
+                    if (!result.ok) {
+                        throw new Error(result.data.message || 'Proje güncellenirken bir hata oluştu');
+                    }
+                    // Kaydedildi: yönlendirmede "kaydedilmemiş değişiklik" uyarısı çıkmasın
+                    UnsavedChanges.clear();
+                    window.location.href = '/admin';
+                    return;
                 } catch (error) {
                     console.error('Proje güncellenemedi:', error);
                     showError(error.message || 'Proje güncellenirken bir hata oluştu. Lütfen tekrar deneyin.');
-                } finally {
-                    // Re-enable form and hide loading state
-                    submitBtn.disabled = false;
-                    submitBtnText.style.display = 'inline-block';
-                    loadingSpinner.style.display = 'none';
                 }
+                saveButton.stop();
             });
         }
-        
-        // Set up modals (Bu kısım görsel silme ve hata gösterme mantığını içerir ve değişmedi)
+
+        // Hata penceresi ve görsel silme onay penceresi
         function setupModals() {
-            // Error modal
-            const errorModal = document.getElementById('errorModal');
             const errorMessage = document.getElementById('errorMessage');
+            const errorBackLink = document.getElementById('errorBackLink');
             const closeErrorModal = document.getElementById('closeErrorModal');
-            
-            window.showError = function(message) {
-                errorMessage.textContent = message;
-                errorModal.style.display = 'flex';
-            };
-            
-            closeErrorModal.addEventListener('click', () => {
-                errorModal.style.display = 'none';
+            const errorModal = Modal.create(document.getElementById('errorModal'), {
+                initialFocus: closeErrorModal,
             });
-            
-            // Delete image modal
-            const deleteImageModal = document.getElementById('deleteImageModal');
+
+            // backLink: sayfa kullanılamıyorsa "Projelere dön" bağlantısını da göster
+            window.showError = function(message, { backLink = false } = {}) {
+                errorMessage.textContent = message;
+                errorBackLink.hidden = !backLink;
+                errorModal.open();
+            };
+
+            closeErrorModal.addEventListener('click', () => errorModal.close());
+
             const cancelDeleteImage = document.getElementById('cancelDeleteImage');
             const confirmDeleteImage = document.getElementById('confirmDeleteImage');
-            
-            window.openDeleteImageModal = function(imageId) {
-                imageToDelete = imageId;
-                deleteImageModal.style.display = 'flex';
-            };
-            
-            cancelDeleteImage.addEventListener('click', () => {
-                deleteImageModal.style.display = 'none';
-                imageToDelete = null;
+            let deleting = false;
+            const deleteModal = Modal.create(document.getElementById('deleteImageModal'), {
+                initialFocus: cancelDeleteImage,
+                canClose: () => !deleting,
+                onClose: () => { imageToDelete = null; },
             });
-            
+
+            window.openDeleteImageModal = function(imageId, trigger) {
+                imageToDelete = imageId;
+                deleteModal.open(trigger);
+            };
+
+            cancelDeleteImage.addEventListener('click', () => deleteModal.close());
+
             confirmDeleteImage.addEventListener('click', async () => {
-                if (!imageToDelete) {
-                    deleteImageModal.style.display = 'none';
-                    return;
-                }
-                
+                // Çift tıklama ikinci bir istek göndermesin
+                if (!imageToDelete || deleting) return;
+                const imageId = imageToDelete;
+                deleting = true;
+                confirmDeleteImage.disabled = true;
+                cancelDeleteImage.disabled = true;
+                confirmDeleteImage.textContent = 'Siliniyor...';
+
+                let message = null;
                 try {
-                    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/images/${encodeURIComponent(imageToDelete)}`, {
+                    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/images/${encodeURIComponent(imageId)}`, {
                         method: 'DELETE',
                         credentials: 'same-origin'
                     });
-                    
+                    if (response.status === 401) {
+                        window.location.href = '/admin/login.html';
+                        return;
+                    }
                     if (response.ok) {
-                        existingImages = existingImages.filter(img => img._id !== imageToDelete);
-                        updateImagePreviews();
+                        existingImages = existingImages.filter(img => img._id !== imageId);
                     } else {
-                        const error = await response.json();
-                        throw new Error(error.message || 'Görsel silinirken bir hata oluştu');
+                        const data = await response.json().catch(() => ({}));
+                        message = data.message || 'Görsel silinirken bir hata oluştu.';
                     }
                 } catch (error) {
                     console.error('Error deleting image:', error);
-                    showError('Görsel silinirken bir hata oluştu. Lütfen tekrar deneyin.');
+                    message = 'Bağlantı kesildi. İnternetinizi kontrol edip tekrar deneyin.';
+                } finally {
+                    deleting = false;
+                    confirmDeleteImage.disabled = false;
+                    cancelDeleteImage.disabled = false;
+                    confirmDeleteImage.textContent = 'Sil';
                 }
-                
-                deleteImageModal.style.display = 'none';
-                imageToDelete = null;
-            });
-            
-            // Close modals when clicking outside
-            window.onclick = (event) => {
-                if (event.target === errorModal) {
-                    errorModal.style.display = 'none';
-                } else if (event.target === deleteImageModal) {
-                    deleteImageModal.style.display = 'none';
-                    imageToDelete = null;
-                }
-            };
-            
-            // Close modals with Escape key
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    errorModal.style.display = 'none';
-                    deleteImageModal.style.display = 'none';
-                    imageToDelete = null;
+
+                deleteModal.close();
+                if (message) {
+                    showError(message);
+                } else {
+                    updateImagePreviews();
                 }
             });
         }
-        
+
         // Veriyi HTML'e eklemeden önce kaçışla (XSS önlemi)
         function escapeHtml(value) {
             return String(value ?? '').replace(/[&<>"']/g, c => (
@@ -334,7 +336,7 @@
             grid.innerHTML = existingImages.map(image => `
                 <div class="image-preview">
                     <img src="${escapeHtml(image.url)}" alt="Proje görseli">
-                    <button type="button" class="remove-image" aria-label="Görseli sil" onclick="openDeleteImageModal('${escapeHtml(image._id)}')">
+                    <button type="button" class="remove-image" aria-label="Görseli sil" onclick="openDeleteImageModal('${escapeHtml(image._id)}', this)">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -343,15 +345,6 @@
             imagePreviews.replaceChildren(grid);
         }
 
-        // Set up logout button
-        document.getElementById('logoutBtn').addEventListener('click', async (e) => {
-            e.preventDefault();
-            await fetch('/admin/logout', {
-                method: 'POST',
-                credentials: 'same-origin'
-            });
-            window.location.href = '/admin/login.html';
-        });
         
     </script>
 </body>

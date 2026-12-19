@@ -17,7 +17,7 @@
             <nav>
                 <ul>
                     <li><a href="/admin"><i class="fas fa-arrow-left"></i> Geri Dön</a></li>
-                    <li><a href="#" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</a></li>
+                    <li><button type="button" id="logoutBtn" class="nav-link"><i class="fas fa-sign-out-alt"></i> Çıkış Yap</button></li>
                 </ul>
             </nav>
         </header>
@@ -53,10 +53,12 @@
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="window.location.href='/admin'">İptal</button>
-                    <button type="submit" class="btn btn-primary">
-                        <span id="submitBtnText">Projeyi Kaydet</span>
-                        <span id="loadingSpinner" class="loading-spinner" style="display: none;">
-                            <i class="fas fa-spinner fa-spin"></i> Kaydediliyor...
+                    <button type="submit" class="btn btn-primary save-button">
+                        <span class="save-text">Projeyi Kaydet</span>
+                        <span class="save-busy loading-spinner" hidden>
+                            <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Kaydediliyor...
+                            <progress id="uploadProgress" max="100" value="0" aria-label="Yükleme ilerlemesi" hidden></progress>
+                            <span class="save-percent" aria-live="polite"></span>
                         </span>
                     </button>
                 </div>
@@ -65,16 +67,19 @@
     </div>
 
     <div id="errorModal" class="modal">
-        <div class="modal-content">
-            <h3>Hata</h3>
+        <div class="modal-content" role="alertdialog" aria-modal="true" aria-labelledby="errorTitle" aria-describedby="errorMessage">
+            <h3 id="errorTitle">Hata</h3>
             <p id="errorMessage"></p>
             <div class="modal-actions">
-                <button id="closeErrorModal" class="btn btn-primary">Tamam</button>
+                <button type="button" id="closeErrorModal" class="btn btn-primary">Kapat</button>
             </div>
         </div>
     </div>
 
+    <script src="/admin/js/modal.js"></script>
+    <script src="/admin/js/logout.js"></script>
     <script src="/admin/js/image-picker.js"></script>
+    <script src="/admin/js/send-form.js"></script>
     <script>
         // Check authentication status on page load
         document.addEventListener('DOMContentLoaded', async () => {
@@ -88,26 +93,20 @@
                     return;
                 }
                 
-                // Set up logout button
-                document.getElementById('logoutBtn').addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    await fetch('/admin/logout', {
-                        method: 'POST',
-                        credentials: 'same-origin'
-                    });
-                    window.location.href = '/admin/login.html';
-                });
                 
                 // Set up form submission
                 const form = document.getElementById('projectForm');
                 const imageUpload = document.getElementById('imageUpload');
                 const imagePreviews = document.getElementById('imagePreviews');
-                const submitBtnText = document.getElementById('submitBtnText');
-                const loadingSpinner = document.getElementById('loadingSpinner');
-                
+                const saveButton = SaveButton(form.querySelector('button[type="submit"]'));
+                UnsavedChanges.track(form);
+
                 const picker = ImagePicker.create({
                     onError: (message) => showError(message),
-                    onChange: () => updateImagePreviews()
+                    onChange: () => {
+                        UnsavedChanges.markDirty();
+                        updateImagePreviews();
+                    }
                 });
 
                 // Handle file selection
@@ -144,71 +143,54 @@
                         return;
                     }
                     
-                    // Disable form and show loading state
-                    const submitBtn = form.querySelector('button[type="submit"]');
-                    submitBtn.disabled = true;
-                    submitBtnText.style.display = 'none';
-                    loadingSpinner.style.display = 'inline-block';
-                    
+                    saveButton.start();
+
                     try {
                         const formData = new FormData();
                         formData.append('title', title);
-                        
-                        // Alt başlık ve teknolojiler kaldırıldı
 
                         const description = document.getElementById('description').value.trim();
                         if (description) formData.append('description', description);
-                        
-                        // Add files to form data
+
                         picker.files.forEach((file) => {
                             formData.append('images', file);
                         });
-                        
-                        // Submit form data
-                        const response = await fetch('/api/projects', {
-                            method: 'POST',
-                            body: formData,
-                            credentials: 'same-origin'
-                        });
-                        
-                        if (response.ok) {
-                            window.location.href = '/admin';
-                        } else {
-                            const error = await response.json();
-                            throw new Error(error.message || 'Proje kaydedilirken bir hata oluştu');
+
+                        const result = await sendForm('/api/projects', 'POST', formData, saveButton.progress);
+                        if (result.status === 401) {
+                            // Oturum bitmiş: giriş sayfasına git (sayfada kalınırsa düğme kullanılabilsin)
+                            saveButton.stop();
+                            window.location.href = '/admin/login.html';
+                            return;
                         }
+                        if (!result.ok) {
+                            throw new Error(result.data.message || 'Proje kaydedilirken bir hata oluştu');
+                        }
+                        // Kaydedildi: yönlendirmede "kaydedilmemiş değişiklik" uyarısı çıkmasın
+                        UnsavedChanges.clear();
+                        window.location.href = '/admin';
+                        return;
                     } catch (error) {
                         console.error('Error saving project:', error);
                         showError(error.message || 'Proje kaydedilirken bir hata oluştu. Lütfen tekrar deneyin.');
-                    } finally {
-                        // Re-enable form and hide loading state
-                        submitBtn.disabled = false;
-                        submitBtnText.style.display = 'inline-block';
-                        loadingSpinner.style.display = 'none';
                     }
+                    saveButton.stop();
                 });
-                
-                // Set up error modal
-                const errorModal = document.getElementById('errorModal');
+
+                // Hata penceresi (Escape ya da dışarı tıklayınca da kapanır)
                 const errorMessage = document.getElementById('errorMessage');
                 const closeErrorModal = document.getElementById('closeErrorModal');
-                
+                const errorModal = Modal.create(document.getElementById('errorModal'), {
+                    initialFocus: closeErrorModal,
+                });
+
                 function showError(message) {
                     errorMessage.textContent = message;
-                    errorModal.style.display = 'flex';
+                    errorModal.open();
                 }
-                
-                closeErrorModal.addEventListener('click', () => {
-                    errorModal.style.display = 'none';
-                });
-                
-                // Close modal when clicking outside
-                window.onclick = (event) => {
-                    if (event.target === errorModal) {
-                        errorModal.style.display = 'none';
-                    }
-                };
-                
+
+                closeErrorModal.addEventListener('click', () => errorModal.close());
+
             } catch (error) {
                 console.error('Auth check error:', error);
                 window.location.href = '/admin/login.html';
